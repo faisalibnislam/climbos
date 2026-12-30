@@ -51,6 +51,8 @@ export class ClaudeError extends Error {
 }
 /** A request that said Claude holds its start had to wait, so that may no longer be true. Whoever sent it decides anew who goes first. */
 export class Waited extends Error {}
+/** No answer came within the time that whoever asked was ready to wait. */
+export class Unanswered extends ClaudeError { constructor(message = "Claude took too long to answer. Try again in a minute.") { super(message); this.name = "Unanswered"; } }
 export const declined = () => new ClaudeError("Claude declined this request.");
 export const cutOff = () => new ClaudeError("Claude’s answer was cut off.");
 /** What an admin has to do before the assistant can be asked, and why a chat app can't. */

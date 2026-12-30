@@ -44,9 +44,9 @@ function nowOf(r: Review, all: Part[], review: CouncilReview): Now | null {
     const rivals = ask.rivals?.length ? " and the rivals’ pages" : "";
     return { step: "opening", ...(ask.kind === "prototype" ? { device: ask.device } : {}), words: ask.kind === "flow" ? "Opening the rivals’ pages" : ask.kind === "pictures" ? `Preparing the pictures${rivals}` : ask.kind === "prototype" ? `Opening the prototype on ${ON[ask.device]}${rivals}` : `Opening the page on a computer and a phone${rivals}` };
   }
-  const sit = r.without ? review.members.filter((m) => takes.some((t) => t.member === m)) : review.members, left = sit.filter((m) => !takes.some((t) => t.member === m));
+  const sit = r.without ? review.members.filter((m) => takes.some((t) => t.member === m)) : review.members.filter((m) => !r.away?.includes(m)), left = sit.filter((m) => !takes.some((t) => t.member === m));
   // One goes first, and the others follow together. Whoever failed is left behind once the rest go on.
-  if (clash === undefined && left.length) { const at = takes.length ? left : left.slice(0, 1); return { step: "judging", member: at, at: takes.length, of: sit.length, words: takes.length ? `${names(at)} ${at.length > 1 ? "are" : "is"} looking at it` : `${names(at)} looks at it first` }; }
+  if (clash === undefined && left.length) { const all = takes.length > 0 || Boolean(r.away?.length), at = all ? left : left.slice(0, 1); return { step: "judging", member: at, at: takes.length, of: sit.length, words: all ? `${names(at)} ${at.length > 1 ? "are" : "is"} looking at it` : `${names(at)} looks at it first` }; }
   if (clash === undefined) return { step: "replying", words: "Looking for where they disagree" };
   const speak = clash ? [clash.first.member, clash.second.member].filter((m) => !replies?.some((x) => x.member === m)) : [];
   return speak.length ? { step: "replying", member: speak, words: speak.length > 1 ? `${names(speak)} answer each other` : `${names(speak)} is still answering` } : { step: "concluding", words: "The council decides what to do first" };
@@ -84,7 +84,7 @@ export const claim = internalMutation({
   handler: async (ctx, args) => await claimed(ctx, args, "council", async (r) => {
     if (r.status === "done") return { began: Date.now() };
     if (args.without && takesIn(r, await parts(ctx, r._id)).length < LEAST_MEMBERS) fail("invalid", "At least three members have to answer first.");
-    return { began: Date.now(), without: args.without ? true : undefined };
+    return { began: Date.now(), without: args.without ? true : undefined, away: undefined };
   }),
 });
 /** Hands a run on to a request of its own, since one alone may not work as long as a flow takes. Whoever had it can keep nothing more. */
@@ -116,6 +116,8 @@ export const keepMaterial = internalMutation({
   },
 });
 export const keepTake = internalMutation({ args: { ...run, member: v.string(), body: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args, "council"); isMember(r, args.member); if (await put(ctx, r._id, `take:${args.member}`, args.body)) await ctx.db.patch(r._id, { answered: r.answered + 1 }); return null; } });
+/** Somebody didn't answer in time. Nobody waits for them again before somebody tries the review once more, whichever request it is in by then. */
+export const leave = internalMutation({ args: { ...run, member: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args, "council"); isMember(r, args.member); await ctx.db.patch(r._id, { away: [...new Set([...(r.away ?? []), args.member])] }); return null; } });
 /** The two who disagree most, or `null` as JSON when nobody does. */
 export const keepClash = internalMutation({ args: { ...run, body: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args, "council"); await put(ctx, r._id, "clash", args.body); return null; } });
 export const keepReply = internalMutation({ args: { ...run, member: v.string(), body: v.string() }, returns: v.null(), handler: async (ctx, args) => { const { r } = await held(ctx, args, "council"); isMember(r, args.member); await put(ctx, r._id, `reply:${args.member}`, args.body); return null; } });
@@ -181,7 +183,7 @@ export const get = internalQuery({
     return {
       uuid: r.uuid, title: r.title, kind: r.kind as Infer<typeof councilKind>, status: statusOf(r), error: r.error ?? null, /** What is being done while it runs, or null. */ now: nowOf(r, all, review), /** All of it as the engine reads it: what was asked, the material, the answers and the conclusion. */ review,
       /** The names of the pictures that are there: S1 and so on, and R1 to R3 for the rivals'. */ shots: files.filter((s) => SHOT.test(s.name)).map((s) => s.name), /** Whether all that the members look at is there. */ read: bodyOf(all, "material") !== null, /** The devices a flow was walked on, until then. */ walked: walkedIn(all).map((w) => w.walk.device),
-      /** Whoever sat and hasn't answered. */ missing: missingFrom(review), /** It ends with those who answered. */ without: r.without === true, /** What still has to come after the conclusion, and whether somebody is at it. */ left: r.left ?? [], more: moreOf(r),
+      /** Whoever sat and hasn't answered. */ missing: missingFrom(review), /** Those of them who didn't answer in time. */ away: (r.away ?? []) as MemberId[], /** It ends with those who answered. */ without: r.without === true, /** What still has to come after the conclusion, and whether somebody is at it. */ left: r.left ?? [], more: moreOf(r),
       /** The review it follows, and what this one was told of it. */ follows: was && { uuid: was.uuid, title: was.title, date: was.date, closed: was.closed.filter((c) => !c.same).length, there: await stillThere(ctx, team._id, was.uuid) }, before: was,
       points: r.points ?? null, marks: Object.fromEntries(Object.entries(marks).map(([ref, { by, ...m }]) => [ref, { ...m, by: named(by) }])), /** Whose each point is. Somebody whose account is gone has none. */ owners: Object.fromEntries(Object.entries(owners).flatMap(([ref, id]) => { const name = named(id); return name ? [[ref, { id, name }]] : []; })) as Record<string, { id: string; name: string }>, /** What this person said of its points. */ useful: usefulTo(all, user),
       /** What was asked of the members, the oldest first. One without an answer is being answered. */ questions: asked.map((q) => ({ id: q.id, member: q.critic as MemberId, point: q.point ?? null, question: q.question, answer: q.answer ?? null, by: named(q.by), at: q.at })),

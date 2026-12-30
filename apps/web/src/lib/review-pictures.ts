@@ -23,7 +23,7 @@ async function send(team: TeamId, key: string, job: Job, change: Change) {
   } catch (e) { if (!job.cancelled) patch({ error: uploadError(e) }); }
 }
 /** Adds files. A refused one stays listed with the reason until it is taken away. */
-export function addPictures(team: TeamId, files: readonly File[], now: readonly Pic[], change: Change, most: number = REVIEW_MOST.pictures) {
+export function addPictures(team: TeamId, files: readonly File[], now: readonly Pic[], change: Change, most: number = REVIEW_MOST.pictures, /** The kinds this place takes, to say so of one that can't be opened, in place of all that climbOS shows. */ kinds?: string) {
   let kept = now.filter((p) => !p.refused).length;
   const added = files.map((file) => {
     const mime = mimeOf(file), error = refusal(file, mime, kept, most);
@@ -36,7 +36,7 @@ export function addPictures(team: TeamId, files: readonly File[], now: readonly 
     // The same look a test's pictures get: one that can't be opened or is far too large is said before anyone waits for it.
     const seen = await look(file, "socialAd");
     if (job.cancelled) return;
-    if (seen.refused) { jobs.delete(pic.key); return change((all) => all.map((p) => (p.key === pic.key ? { ...p, looking: undefined, error: seen.refused, refused: true } : p))); }
+    if (seen.refused) { jobs.delete(pic.key); return change((all) => all.map((p) => (p.key === pic.key ? { ...p, looking: undefined, error: kinds ? seen.refused!.replace("PNG, JPEG, WebP or GIF", kinds) : seen.refused, refused: true } : p))); }
     change((all) => all.map((p) => (p.key === pic.key ? { ...p, looking: undefined } : p)));
     await send(team, pic.key, job, change);
   })();

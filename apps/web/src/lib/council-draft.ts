@@ -45,7 +45,9 @@ export function useCouncilDraft(user: string, team: string): CouncilDraft {
   return useSyncExternalStore((l) => { heard.add(l); return () => heard.delete(l); }, () => { councilDraft.of(user, team); return now; }, () => BLANK);
 }
 export const councilPictures = (to: (p: Pic[]) => Pic[]) => councilDraft.change((d) => ({ ...d, pictures: to(d.pictures) }));
-export const addToCouncil = (team: TeamId, files: readonly File[]) => { councilDraft.change((d) => ({ ...d, uuid: null })); addPictures(team, files, now.pictures, councilPictures, COUNCIL_MOST.pictures); };
+/** The kinds of picture the council looks at. */
+export const COUNCIL_TAKES = "PNG, JPEG or WebP";
+export const addToCouncil = (team: TeamId, files: readonly File[]) => { councilDraft.change((d) => ({ ...d, uuid: null })); addPictures(team, files, now.pictures, councilPictures, COUNCIL_MOST.pictures, COUNCIL_TAKES); };
 /** The form for the same thing once more, held against `was` if there is one. Its pictures have to be added again. */
 export function councilDraftOf(ask: CouncilAsk, members: MemberId[], project: string | null, was?: Pick<Follows, "uuid" | "title" | "date">): CouncilDraft {
   const same: CouncilDraft = { ...blankCouncil(), kind: ask.kind, who: ask.about.who, task: ask.about.task, rivals: ask.rivals ?? [], draft: Boolean(ask.draft), members, freedom: ask.freedom, /* Empty words say that the brief was left out. */ brief: ask.background !== "", follows: was ? { ...was, kind: ask.kind, ...("url" in ask ? { url: ask.url } : {}) } : null };

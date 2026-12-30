@@ -16,6 +16,8 @@ const waitFor = (q: ReturnType<typeof useCouncils>) => (q.error ? <Notice text={
 
 export function CouncilHome() {
   const q = useCouncils(), { role } = useApp(), rows = q.data?.reviews ?? [];
+  // While the council is closed for the team, there is nothing to start and nothing to read.
+  if (q.error?.code === "forbidden") return <><PageHeader title="Design council" subtitle="Simulated designers review your design" /><Scroll><Notice text={q.error.message} /></Scroll></>;
   return (
     <>
       <PageHeader title="Design council" subtitle="Simulated designers review your design" />

@@ -2,9 +2,9 @@
 // Pictures come first. A point says where it is seen, and what it claims has to be there. The council knows nothing of visitor tests and of the marketing critics.
 import { bansIn, breaksRule, FORBIDDEN, sameAdvice } from "./advice.ts";
 import { keepsRules } from "./brief-parts.ts";
-import { type Block, type Brain, ClaudeError, unreadable, Waited } from "./claude.ts";
+import { type Block, type Brain, ClaudeError, Unanswered, unreadable, Waited } from "./claude.ts";
 import {
-  type BolderIdea, type Box, type Clash, comparer, type CouncilAdvice, type CouncilAsk, type CouncilBefore, type CouncilCompared, type CouncilFate, type CouncilMaterial, type CouncilPage, type CouncilPoint, type CouncilReply, type CouncilReview, LEAST_MEMBERS, type Member, type MemberId, memberOf, MEMBERS, type MemberTake,
+  type BolderIdea, type Box, type Clash, comparer, type CouncilAdvice, type CouncilAsk, type CouncilBefore, type CouncilCompared, type CouncilFate, type CouncilMaterial, type CouncilPage, type CouncilPoint, type CouncilReply, type CouncilReview, keptPoints, LEAST_MEMBERS, type Member, type MemberId, memberOf, MEMBERS, type MemberTake,
   numberedPoints, type PointPlace, placesOfPoint, pointAt, type Rank, seenSaid, type Seen, type Thing, type Verdict, wasMeasured,
 } from "./council-parts.ts";
 import { designer, famous } from "./famous.ts";
@@ -470,28 +470,31 @@ export async function closeMeeting(brain: Brain, model: string, r: Counselled, t
 /** What stops a whole review: it was stopped, or Claude can't be asked at all for now. Then the next try asks only who is missing. */
 const stops = (e: unknown, signal: AbortSignal) => signal.aborted || e instanceof Waited || (e instanceof ClaudeError && (e.stopsRun || e.busy || e.needs !== null));
 /** Something new of a review, to be kept as it comes. */
-export type CouncilNews = { take: MemberTake } | { clash: Clash | null } | { reply: CouncilReply };
+export type CouncilNews = { take: MemberTake } | { clash: Clash | null } | { reply: CouncilReply } | /** Didn't answer in time, and isn't waited for again in this meeting. */ { away: MemberId };
 /**
  * A whole meeting: whoever hasn't answered yet, each alone, then the two who disagree most, then the conclusion. One member goes first and brings the pictures to Claude's cache.
  * `have` is what an earlier try has kept. A member who fails is missing from the result, as long as at least three answered: see `missingFrom`. With `patient` a failure stops it once the others are kept, for one more try. Nobody waits for a disagreement that can't be found.
+ * How long an answer may take is up to `brain`. It throws `Unanswered`: then a member is left out at once, since another try would take as long, and a reply or the conclusion is asked for once more.
  */
 export async function counsel(o: Counselled & { brain: Brain; use: { check: string; report: string }; members: readonly MemberId[]; have?: { takes?: readonly MemberTake[]; clash?: Clash | null; replies?: readonly CouncilReply[] }; patient?: boolean; signal: AbortSignal; keep: (news: CouncilNews) => Promise<unknown> }): Promise<{ takes: MemberTake[]; clash: Clash | null; replies: CouncilReply[]; advice: CouncilAdvice }> {
   const { brain, use, members, signal } = o, compares = comparer(members), takes = new Map((o.have?.takes ?? []).filter((t) => members.includes(t.member)).map((t) => [t.member, t])), failed: unknown[] = [];
   let over: unknown;
   // An answer that can't be kept ends it: then the review is gone, and nobody should be paid for more.
-  await inTurn(members.filter((m) => !takes.has(m)), async (m) => { if (over) return; let t: MemberTake; try { t = await counselOne(brain, use.check, o, m, m === compares, signal); } catch (e) { failed.push(e); if (stops(e, signal)) over = e; return; } takes.set(m, t); await o.keep({ take: t }); });
+  await inTurn(members.filter((m) => !takes.has(m)), async (m) => { if (over) return; let t: MemberTake; try { t = await counselOne(brain, use.check, o, m, m === compares, signal); } catch (e) { if (e instanceof Unanswered && !signal.aborted) return void (await o.keep({ away: m })); failed.push(e); if (stops(e, signal)) over = e; return; } takes.set(m, t); await o.keep({ take: t }); });
   if (over) throw over;
   const all = members.flatMap((m) => takes.get(m) ?? []);
   if (failed.length && (o.patient || all.length < LEAST_MEMBERS)) throw failed[0];
+  if (all.length < LEAST_MEMBERS) throw new Unanswered("Too few members answered in time. What the others have said is kept, so try again.");
   // Not one point of anybody could stand. That isn't the same as a design without faults, and nobody may read it so.
   if (!all.some((t) => t.points.length)) throw unreadable();
+  const twice = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work(); } catch (e) { if (!(e instanceof Unanswered) || signal.aborted) throw e; return await work(); } };
   /** Something the conclusion can do without. */
-  const extra = async <T>(work: () => Promise<T>): Promise<T | undefined> => { try { return await work(); } catch (e) { if (stops(e, signal)) throw e; return undefined; } };
+  const extra = async <T>(work: () => Promise<T>): Promise<T | undefined> => { try { return await twice(work); } catch (e) { if (stops(e, signal)) throw e; return undefined; } };
   let clash = o.have?.clash;
   if (clash === undefined) { const found = await extra(() => findClash(brain, use.check, o, all, signal)); clash = found ?? null; if (found !== undefined) await o.keep({ clash }); }
   const replies = (o.have?.replies ?? []).filter((x) => clash && [clash.first.member, clash.second.member].includes(x.member));
   if (clash) { const two = clash; await Promise.all([two.first.member, two.second.member].filter((m) => !replies.some((x) => x.member === m)).map(async (m) => { const reply = await extra(() => replyIn(brain, use.check, o, all, two, m, signal)); if (reply) { replies.push(reply); await o.keep({ reply }); } })); }
-  return { takes: all, clash, replies, advice: await closeMeeting(brain, use.report, o, all, clash, replies, signal) };
+  return { takes: all, clash, replies, advice: await twice(() => closeMeeting(brain, use.report, o, all, clash, replies, signal)) };
 }
 
 // Afterwards
@@ -555,7 +558,7 @@ function whereTold(p: CouncilPoint, r: CouncilReview): string {
 export function fixText(review: CouncilReview, points?: string[]): string {
   const all = numberedPoints(review).filter((p) => !points || points.includes(p.ref)), named = (points ?? []).filter((ref) => !all.some((p) => p.ref === ref)).flatMap((ref) => { const at = pointAt(review.takes, ref); return at?.point.kind === "change" ? [{ ref, ...at }] : []; }), list = [...all, ...named];
   if (!list.length) return "";
-  const keeps = [...new Map(review.takes.flatMap((t) => t.points).filter((p) => p.kind === "keep").map((p) => [line(p.title), line(p.do)])).entries()].slice(0, 6), one = list.length === 1;
+  const keeps = keptPoints(review.takes).slice(0, 6).map(({ point: p }) => [line(p.title), line(p.do)] as const), one = list.length === 1;
   return `# ${one ? "Fix one point of a design review" : `Fix ${list.length} points of a design review`}
 
 The review was made by a simulated design council that looked at pictures of the design${"url" in review.ask ? `, at ${line(review.ask.url)}` : ""}. It hasn't seen the code.${review.ask.draft ? " The design is a draft." : ""}

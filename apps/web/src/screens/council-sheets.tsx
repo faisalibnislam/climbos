@@ -5,7 +5,7 @@ import { REVIEW_PICTURES } from "@climbos/engine/review-parts";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { call, Problem, refresh, useAct, useData } from "@/lib/call";
-import { councilDraft, councilDraftOf } from "@/lib/council-draft";
+import { COUNCIL_TAKES, councilDraft, councilDraftOf } from "@/lib/council-draft";
 import { about, plural } from "@/lib/format";
 import { addPictures, removePicture, retryPicture, type Pic } from "@/lib/review-pictures";
 import { FileDrop } from "@/ui/file-drop";
@@ -46,7 +46,7 @@ export function NextSheet({ r, onClose }: { r: StoredCouncil; onClose: () => voi
     <Sheet open title="Review again" width="max-w-[560px]" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || waits} onClick={() => void start()}>{busy ? "Starting…" : "Start"}</Button></>}>
       {!n ? lost ? <Notice text={lost.message} /> : <Waiting text="Looking up what was reviewed" /> : <div className="flex flex-col gap-4">
         <p className="text-pretty">{{ page: "climbOS opens the page again. ", flow: "The guide does the task again. ", prototype: "climbOS opens the prototype again. ", pictures: "" }[n.ask.kind]}{n.points.length ? `The same members look at the ${plural(n.points.length, "point")} of this review first and say what became of them. Then each may add two new ones at most.` : "The same members look at it once more."}{n.closed > 0 && " What you marked “Not for us” isn’t raised again."}</p>
-        {shown && <div className="flex flex-col gap-2"><h3 className="font-medium">Add the new pictures</h3><FileDrop label="New pictures" accept={REVIEW_PICTURES} limits={`Up to ${COUNCIL_MOST.pictures} pictures. PNG, JPEG or WebP, 10 MB each`} files={pics.map((p) => ({ key: p.key, name: p.name, mime: p.mime, size: p.size, progress: p.progress, done: Boolean(p.id), looking: p.looking, error: p.error, retry: Boolean(p.error && !p.refused) }))} onAdd={(files) => addPictures(team, files, pics, setPics, COUNCIL_MOST.pictures)} onRemove={(key) => removePicture(key, setPics)} onRetry={(key) => retryPicture(team, key, setPics)} /></div>}
+        {shown && <div className="flex flex-col gap-2"><h3 className="font-medium">Add the new pictures</h3><FileDrop label="New pictures" accept={REVIEW_PICTURES} limits={`Up to ${COUNCIL_MOST.pictures} pictures. PNG, JPEG or WebP, 10 MB each`} files={pics.map((p) => ({ key: p.key, name: p.name, mime: p.mime, size: p.size, progress: p.progress, done: Boolean(p.id), looking: p.looking, error: p.error, retry: Boolean(p.error && !p.refused) }))} onAdd={(files) => addPictures(team, files, pics, setPics, COUNCIL_MOST.pictures, COUNCIL_TAKES)} onRemove={(key) => removePicture(key, setPics)} onRetry={(key) => retryPicture(team, key, setPics)} /></div>}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2"><p className="text-fg-2">{cost ? `It takes ${about(cost.credits / 100)} and ${minutesSaid(cost.seconds).replace("About", "about")}.` : "Working out the cost"}</p><Button size="small" kind="ghost" disabled={busy} onClick={change}>Change something first</Button></div>
         {busy && <Waiting text="Starting the review" />}{error && <Notice text={error} />}
       </div>}

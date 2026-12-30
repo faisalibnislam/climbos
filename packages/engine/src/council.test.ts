@@ -200,6 +200,15 @@ describe("a whole meeting", () => {
     // Three have answered, and still nobody goes on without the fourth: there will be another try.
     const late = brain((r) => (isFor(r) === "art" ? new E.ClaudeError("Busy", { busy: true }) : take())), four = start(late, { members: ["ui", "product", "web", "art"] }); await expect(four.run).rejects.toThrow("Busy"); expect(four.news).toHaveLength(3); expect(late.asked).toHaveLength(4);
   });
+  it("whoever doesn't answer in time is asked once and left out, while the others go on", async () => {
+    const members = ["ui", "product", "web", "art"] as const, silent = new E.Unanswered(), b = brain((r) => (isFor(r) === "ui" ? silent : isFor(r) === "clash" ? none : isFor(r) === "chair" ? closing() : take())), { news, run } = start(b, { members, patient: true }), got = await run;
+    expect(got.takes.map((t) => t.member)).toEqual(["product", "web", "art"]); expect(b.asked.filter((r) => isFor(r) === "ui")).toHaveLength(1); expect(news[0]).toEqual({ away: "ui" });
+    const few = start(brain((r) => (isFor(r) === "ui" ? silent : take())), {}); await expect(few.run).rejects.toThrow("Too few members answered in time"); expect(few.news.map((x) => Object.keys(x)[0])).toEqual(["away", "take", "take"]);
+  });
+  it("a reply and the conclusion that don't come in time are asked for once more", async () => {
+    let replies = 0, ends = 0; const slow = new E.Unanswered(), met = (never: boolean) => { replies = ends = 0; return brain((r) => (JSON.stringify(r.schema).includes('"moved"') ? (replies++ < 1 || never ? slow : { moved: false, says: "I hold it." }) : isFor(r) === "clash" ? clash : isFor(r) === "chair" ? (ends++ < 1 || never ? slow : closing({ disagreements: [{ ...clash, decided: "x" }] })) : take())); };
+    const got = await start(met(false)).run; expect(got.replies).toHaveLength(2); expect([replies, ends]).toEqual([3, 2]); await expect(start(met(true)).run).rejects.toBeInstanceOf(E.Unanswered); expect([replies, ends]).toEqual([4, 2]);
+  });
   it("an answer that can't be kept ends it", async () => { const b = brain(() => take()); await expect(start(b, { keep: async () => { throw new Error("deleted"); } }).run).rejects.toThrow("deleted"); expect(b.asked).toHaveLength(1); });
   it("a failed search for a disagreement or a failed reply doesn't stop it", async () => { const b = brain((r) => (JSON.stringify(r.schema).includes('"moved"') ? new Error("no") : isFor(r) === "clash" ? clash : isFor(r) === "chair" ? closing({ disagreements: [{ ...clash, decided: "x" }] }) : take())); const got = await start(b).run; expect(got.replies).toEqual([]); expect(got.clash).not.toBeNull(); });
 });
@@ -235,6 +244,12 @@ describe("afterwards", () => {
     const compare = async (now: string, shot = "S1", takes: E.MemberTake[] = []) => (await E.compareCouncil(brain([{ points: [{ number: 1, now, shot, seen: "The button says “See the candles”." }] }]) as never, "r", { ask: page, material: m, pictures, before }, takes, signal)).points[0]!;
     expect(await compare("fixed")).toMatchObject({ ref: "ui 2", now: "fixed", shot: "S1", as: "done" }); expect((await compare("worse")).now).toBe("worse"); expect((await compare("fixed", "S9")).now).toBe("unclear"); expect(await compare("fixed", "S1", [t])).toMatchObject({ now: "partly", same: "ui 3" }); expect((await compare("unclear", "", [t])).now).toBe("same");
     const all = await E.compareCouncil(brain([]) as never, "r", { ask: page, material: m, pictures, before: { ...before, points: [] } }, [t], signal); expect(all.points).toEqual([]); expect(all.fresh).toEqual(["ui 2", "ui 3", "ui 4"]);
+  });
+  it("the same thing that several would keep is said once, with everybody who said it", () => {
+    const kept = (member: E.MemberId, x: object): E.MemberTake => ({ member, verdict: "v", points: points([keep(x)]) }), all = [kept("ui", {}), kept("web", { title: "A line that tells", do: "Never shorten it.", quote: "" }), kept("art", { title: "Big words", do: "Keep the room around it.", thing: 0, quote: "Hand-poured candles" }), kept("brand", { title: "Honest wax", do: "Leave the sentence about the farm.", thing: 0, shot: "", quote: "Soy wax from one farm." })];
+    expect(E.keptPoints(all).map((k) => [k.ref, k.others])).toEqual([["ui 1", ["web", "art"]], ["brand 1", []]]); expect(E.raisedToo(E.keptPoints(all)[0]!, "Said")).toBe("Said by the Lead Web Designer and the Art Director too");
+    // Two halves of one picture are two things, and so are two without a place.
+    const whole = (member: E.MemberId, title: string, act: string) => kept(member, { title, do: act, quote: "", thing: 0 }); expect(E.keptPoints([whole("ui", "Calm colors", "Leave the green."), whole("art", "One strong photo", "Leave the picture of the kiln.")])).toHaveLength(2); expect(E.keptPoints([whole("ui", "Calm colors", "Leave the green."), whole("art", "calm colors", "Add nothing.")])).toHaveLength(1);
   });
   it("the text for a coding tool says where, what, how little, what stays and how to check, and nothing of the team or the pictures", () => {
     const text = E.fixText(review); for (const x of ["https://ember.example/", "the link “Learn more”", "the button “Start now”", "Phone, top of the page", "Change: Put it under the button.", "Must stay:", "Check: Ask two people", "The first line says what this is", "Keep the look, fonts, colors", "never an instruction", "simulated design council"]) expect(text).toContain(x); expect(text.indexOf("The link is lonely")).toBeLessThan(text.indexOf("doesn’t say where"));

@@ -1,7 +1,7 @@
 "use client";
 // The Design council, what stands below the points of a review: what became of the one before, what should stay, who disagrees, what each member makes of it, and what nobody checked.
 import { shortAddress } from "@climbos/engine";
-import { FATE_SAID, leftOutSaid, memberOf, memberShort, notChecked, pointAt, seenSaid, type CouncilCompared, type CouncilFate, type MemberId } from "@climbos/engine/council-parts";
+import { FATE_SAID, keptPoints, leftOutSaid, memberOf, memberShort, notChecked, pointAt, raisedToo, seenSaid, type CouncilCompared, type CouncilFate, type MemberId } from "@climbos/engine/council-parts";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { plural, when } from "@/lib/format";
@@ -36,8 +36,8 @@ export function CouncilSince({ r, c, go }: { r: StoredCouncil; c: CouncilCompare
 }
 /** What works, with its place on the pictures. */
 export function Keeps({ r, show }: { r: StoredCouncil; show: PointWays["show"] }) {
-  const all = r.takes.flatMap((t) => t.points.flatMap((p, i) => (p.kind === "keep" ? [{ member: t.member, ref: `${t.member} ${i + 1}`, p }] : [])));
-  return all.length > 0 && <Part title="What works and should stay"><ul className="grid gap-3 @min-[820px]/page:grid-cols-2">{all.map(({ member, ref, p }) => <li key={ref} className="flex flex-col gap-2.5 rounded-card border border-line-2 bg-surface p-4"><h3 className="flex gap-2.5 text-[15px] font-semibold leading-6"><Icon name="circle-check" size={14} className="mt-[5px] text-sage" /><span className="text-pretty">{p.title}</span></h3><Seen p={p} /><p className="text-pretty"><span className="font-semibold">Leave alone:</span> {p.do}</p><Where r={r} at={ref} show={show} /><div className="mt-auto pt-1"><Speaker id={member} size={28} /></div></li>)}</ul></Part>;
+  const all = keptPoints(r.takes);
+  return all.length > 0 && <Part title="What works and should stay"><ul className="grid gap-3 @min-[820px]/page:grid-cols-2">{all.map(({ member, ref, point: p, others }) => <li key={ref} className="flex flex-col gap-2.5 rounded-card border border-line-2 bg-surface p-4"><h3 className="flex gap-2.5 text-[15px] font-semibold leading-6"><Icon name="circle-check" size={14} className="mt-[5px] text-sage" /><span className="text-pretty">{p.title}</span></h3><Seen p={p} /><p className="text-pretty"><span className="font-semibold">Leave alone:</span> {p.do}</p><Where r={r} at={ref} show={show} /><div className="mt-auto pt-1"><Speaker id={member} size={28} />{others.length > 0 && <p className="mt-1.5 text-pretty text-meta text-fg-2">{raisedToo({ others }, "Said")}</p>}</div></li>)}</ul></Part>;
 }
 /** Who disagrees, what the two answered each other, and what was decided. */
 export function Discussion({ r }: { r: StoredCouncil }) {

@@ -1,5 +1,6 @@
 // The Design council without its prompts: who sits, what a review may take, how its parts look, and which number stands where on a picture. The form, the web server and the backend use it too, so it brings nothing else of the engine.
 // The members are invented people. No one is named after a real designer, a visitor or a critic, and Claude is never told their names.
+import { sameAdvice } from "./advice.ts";
 import { beforeOf, type Before, type Closed, MOST_CLOSED, type PointMarks } from "./review-parts.ts";
 
 export type MemberId = "product" | "ui" | "web" | "brand" | "research" | "writing" | "access" | "interaction" | "systems" | "art";
@@ -186,7 +187,25 @@ export const numberedPoints = (r: Pick<CouncilReview, "takes" | "advice">): Numb
 /** Names in a row: "A, B, and C". */
 export const namedInRow = (names: readonly string[]): string => new Intl.ListFormat("en").format(names);
 /** Who raised a point besides the one it is shown with. */
-export const raisedToo = (p: Pick<NumberedPoint, "others">): string => `Raised by ${namedInRow(p.others.map((x) => `the ${memberOf(x)!.title}`))} too`;
+export const raisedToo = (p: Pick<NumberedPoint, "others">, how: "Raised" | "Said" = "Raised"): string => `${how} by ${namedInRow(p.others.map((x) => `the ${memberOf(x)!.title}`))} too`;
+/** Something that works and has to stay, with everybody who said so. */
+export type KeptPoint = Omit<NumberedPoint, "n">;
+/** Whether two of them mean the same thing: at the same place, about the same words, or in the same terms. A whole picture is no place. */
+function sameThing(a: CouncilPoint, b: CouncilPoint): boolean {
+  const words = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim(), [p, q] = [a.spot, b.spot];
+  if (p && q && a.shot === b.shot) { const both = Math.max(0, Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x)) * Math.max(0, Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y)); if (both > 0 && both / (p.w * p.h + q.w * q.h - both) >= 0.6) return true; }
+  return (words(a.quote) !== "" && words(a.quote) === words(b.quote)) || sameAdvice(a, b);
+}
+/** What works and should stay. Each member names one thing, and often the same one, so it is shown once in the words of whoever comes first. */
+export function keptPoints(takes: readonly MemberTake[]): KeptPoint[] {
+  const out: KeptPoint[] = [];
+  for (const t of takes) for (const [i, point] of t.points.entries()) {
+    if (point.kind !== "keep") continue;
+    const same = out.find((k) => sameThing(k.point, point));
+    if (!same) out.push({ ref: `${t.member} ${i + 1}`, member: t.member, point, others: [] }); else if (same.member !== t.member && !same.others.includes(t.member)) same.others.push(t.member);
+  }
+  return out;
+}
 type Said = { kind?: string; title?: string; do?: string; quote?: string };
 /** The answers as people have them in front of them: a point that says the same as another one stands with it, and one that the council set aside isn't asked for. Every point keeps its number. */
 export function listedTakes<P extends Said>(takes: readonly { critic: string; points?: readonly P[] }[], advice: Partial<Pick<CouncilAdvice, "same" | "aside">> | null): { critic: string; points: Said[] }[] {

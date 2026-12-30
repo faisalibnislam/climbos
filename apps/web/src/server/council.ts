@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Args, Result } from "@climbos/cloud/client";
 import { cut } from "@climbos/cloud/cut";
 import { inCredit } from "@climbos/cloud/money";
-import { askMember, briefTold, type Brain, ClaudeError, cleanMembers, compareCouncil, councilHtml, councilWhat, counsel, COUNCIL_MOST, type CouncilAsk, type CouncilNews, type CouncilReview, estimateAsking, estimateCouncil, fixText, hostOf, LEAST_MEMBERS, memberOf, MOST_ASKED_CRITIC, MOST_MEMBERS, perVisitor, shortAddress, USUAL_VISIT, webAddress } from "@climbos/engine";
+import { askMember, briefTold, type Brain, ClaudeError, cleanMembers, compareCouncil, councilHtml, councilWhat, counsel, COUNCIL_MOST, type CouncilAsk, type CouncilNews, type CouncilReview, estimateAsking, estimateCouncil, fixText, hostOf, LEAST_MEMBERS, memberOf, MOST_ASKED_CRITIC, MOST_MEMBERS, perVisitor, shortAddress, Unanswered, USUAL_VISIT, webAddress } from "@climbos/engine";
 import { isNamed } from "@climbos/cloud/named";
 import { cloud, CloudError, env, site } from "./cloud";
 import { fitting, fromPage, fromPictures, fromWalk, type Gathered, type Picture, withOthers } from "./council-material";
@@ -133,10 +133,13 @@ export async function takeOver(body: string, mark: string): Promise<"no" | "gone
 }
 /** Codes that end it for everybody. What else goes wrong with one member doesn't touch the others. */
 const ENDS_ALL = new Set(["credit", "month", "limit", "signed_out", "second_step", "forbidden", "suspended", "not_found", "slow_down", "claude_down", "claude_busy", "too_large", "gone"]);
+/** How long one answer is waited for: until its first word and in all, in milliseconds. Somebody who has been silent for a good while when this request ends (`ends`) is given up a moment before, or the next one would wait for them all over again. */
+const QUIET = 150_000, WHOLE = 240_000, GOOD_WHILE = 90_000, MOMENT = 10_000;
+const patience = (ends: number) => { const left = ends - Date.now() - MOMENT; return { quiet: left < GOOD_WHILE ? QUIET : Math.min(QUIET, left), all: WHOLE }; };
 /** The gateway, whose refusals the engine takes for what they are: without credit nobody else is asked. */
-const payingBrain = (who: Who, act: Act): Brain => { const brain = gateway(who.token, who.team, act); return { send: async (request, signal) => { try { return await brain.send(request, signal); } catch (e) { if (e instanceof CloudError && ENDS_ALL.has(e.code)) throw new ClaudeError(e.message, { stopsRun: true }); throw e; } } }; };
+const payingBrain = (who: Who, act: Act, ends: number): Brain => { const brain = gateway(who.token, who.team, act, () => patience(ends)); return { send: async (request, signal) => { try { return await brain.send(request, signal); } catch (e) { if (e instanceof CloudError && ENDS_ALL.has(e.code)) throw new ClaudeError(e.message, { stopsRun: true }); throw e; } } }; };
 /** Whether another try may help one member. */
-const passes = (e: unknown) => (e instanceof ClaudeError && !e.stopsRun && !e.needs) || (e instanceof CloudError && !ENDS_ALL.has(e.code) && e.code !== "invalid");
+const passes = (e: unknown) => (e instanceof ClaudeError && !(e instanceof Unanswered) && !e.stopsRun && !e.needs) || (e instanceof CloudError && !ENDS_ALL.has(e.code) && e.code !== "invalid");
 
 /** Runs a review that was taken with this hold, or what is left of one. `leg` counts the requests it has taken. */
 export async function runCouncil(which: Which, hold: string, leg = 0): Promise<void> {
@@ -162,7 +165,7 @@ export async function runCouncil(which: Which, hold: string, leg = 0): Promise<v
       if (Date.now() - began > FRESH && (await passOn())) return;
       row = await look();
     }
-    await judge({ row, mine, signal, use, brain: payingBrain(which, act), heard: () => { kept++; } });
+    await judge({ row, mine, signal, use, brain: payingBrain(which, act, began + LONGEST), heard: () => { kept++; } });
   } catch (e) {
     if (halted.signal.aborted) return;
     const known = e instanceof CloudError || e instanceof ClaudeError, late = signal.aborted;
@@ -240,16 +243,17 @@ async function picturesOf(which: Which, names: readonly string[], signal: AbortS
 const counselled = (row: Row) => ({ ask: { ...row.review.ask, ...(row.before?.closed.length ? { closed: row.before.closed } : {}) }, material: row.review.material, before: row.before });
 /** Goes on from what a review has: whoever hasn't answered, then the two who disagree, then the conclusion, then what became of the earlier points. Each is kept as it comes. */
 async function judge({ row, mine, signal, use, brain, heard }: Pick<Going, "row" | "mine" | "signal"> & { use: Result<"web", "teams.get">["use"]; brain: Brain; heard: () => void }): Promise<void> {
-  const r = { ...counselled(row), pictures: await picturesOf(mine, row.shots, signal) }, have = { takes: [...row.review.takes], clash: row.review.clash, replies: [...(row.review.replies ?? [])] }, members = row.without ? have.takes.map((t) => t.member) : row.review.members;
+  const r = { ...counselled(row), pictures: await picturesOf(mine, row.shots, signal) }, have = { takes: [...row.review.takes], clash: row.review.clash, replies: [...(row.review.replies ?? [])] }, members = row.without ? have.takes.map((t) => t.member) : row.review.members, away = new Set<string>(row.away);
   const keep = async (news: CouncilNews) => {
     if ("take" in news) { await twice(() => cloud("council.keepTake", { ...mine, member: news.take.member, body: JSON.stringify(news.take) })); have.takes.push(news.take); }
+    else if ("away" in news) { await twice(() => cloud("council.leave", { ...mine, member: news.away })); away.add(news.away); return; }
     else if ("clash" in news) { await twice(() => cloud("council.keepClash", { ...mine, body: JSON.stringify(news.clash) })); have.clash = news.clash; }
     else { await twice(() => cloud("council.keepReply", { ...mine, member: news.reply.member, body: JSON.stringify(news.reply) })); have.replies.push(news.reply); }
     heard();
   };
   let takes = have.takes;
   if (row.status !== "done") {
-    const meeting = (patient: boolean) => counsel({ ...r, brain, use: { check: use.check!, report: use.report }, members, have: { ...have, takes: [...have.takes], replies: [...have.replies] }, patient, signal, keep });
+    const meeting = (patient: boolean) => counsel({ ...r, brain, use: { check: use.check!, report: use.report }, members: members.filter((m) => !away.has(m)), have: { ...have, takes: [...have.takes], replies: [...have.replies] }, patient, signal, keep });
     // Somebody who couldn't answer is asked once more. After that it ends with the others, and says who is missing.
     const met = await meeting(true).catch(async (e: unknown) => { if (signal.aborted || !passes(e)) throw e; return await meeting(false); });
     takes = met.takes;
